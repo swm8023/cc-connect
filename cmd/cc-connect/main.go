@@ -22,23 +22,9 @@ import (
 
 	_ "github.com/chenhg5/cc-connect/agent/claudecode"
 	_ "github.com/chenhg5/cc-connect/agent/codex"
-	_ "github.com/chenhg5/cc-connect/agent/cursor"
 	_ "github.com/chenhg5/cc-connect/agent/gemini"
-	_ "github.com/chenhg5/cc-connect/agent/iflow"
-	_ "github.com/chenhg5/cc-connect/agent/opencode"
-	_ "github.com/chenhg5/cc-connect/agent/qoder"
 
-	_ "github.com/chenhg5/cc-connect/platform/dingtalk"
-	_ "github.com/chenhg5/cc-connect/platform/discord"
 	_ "github.com/chenhg5/cc-connect/platform/feishu"
-	_ "github.com/chenhg5/cc-connect/platform/line"
-	_ "github.com/chenhg5/cc-connect/platform/qq"
-	_ "github.com/chenhg5/cc-connect/platform/slack"
-	_ "github.com/chenhg5/cc-connect/platform/telegram"
-	_ "github.com/chenhg5/cc-connect/platform/wecom"
-
-	_ "github.com/chenhg5/cc-connect/platform/qq"
-	_ "github.com/chenhg5/cc-connect/platform/qqbot"
 )
 
 var (
@@ -606,14 +592,14 @@ level = "info"
 name = "my-project"
 
 [projects.agent]
-type = "claudecode"   # "claudecode", "codex", "cursor", "gemini", "qoder", "opencode", or "iflow"
+type = "claudecode"   # "claudecode", "codex", or "gemini"
 
 [projects.agent.options]
 work_dir = "/path/to/your/project"
 mode = "default"
 # model = "claude-sonnet-4-20250514"
 
-# --- Choose at least one platform below ---
+# --- Platform (Feishu only) ---
 
 # Feishu / Lark (WebSocket, no public IP needed)
 [[projects.platforms]]
@@ -623,8 +609,7 @@ type = "feishu"
 app_id = "your-feishu-app-id"
 app_secret = "your-feishu-app-secret"
 
-# For more platforms (DingTalk, Telegram, Slack, Discord, LINE, WeChat Work)
-# see: https://github.com/chenhg5/cc-connect/blob/main/config.example.toml
+# Only Feishu is supported in this build.
 `
 	return os.WriteFile(path, []byte(tmpl), 0o644)
 }
@@ -642,8 +627,8 @@ func printUsage() {
  \___\__|      \___\___/|_| |_|_| |_|\___|\___|\__|  %s
 
   Bridge your messaging platforms to local AI coding agents.
-  Supports: Claude Code, Codex, Cursor, Gemini CLI, Qoder CLI, OpenCode
-  Platforms: Feishu, Telegram, Slack, DingTalk, Discord, LINE, WeChat Work, QQ, QQ Bot
+  Supports: Claude Code, Codex, Gemini CLI
+  Platforms: Feishu (Lark)
 
   GitHub:  https://github.com/chenhg5/cc-connect
   Docs:    https://github.com/chenhg5/cc-connect/blob/main/INSTALL.md
