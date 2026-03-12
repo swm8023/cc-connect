@@ -52,12 +52,6 @@ func main() {
 		case "send":
 			runSend(os.Args[2:])
 			return
-		case "cron":
-			runCron(os.Args[2:])
-			return
-		case "relay":
-			runRelay(os.Args[2:])
-			return
 		case "daemon":
 			runDaemon(os.Args[2:])
 			return
@@ -291,97 +285,6 @@ func main() {
 			engine.SetDefaultQuiet(*cfg.Quiet)
 		}
 
-		// Wire speech-to-text if enabled
-		if cfg.Speech.Enabled {
-			speechCfg := core.SpeechCfg{
-				Enabled:  true,
-				Language: cfg.Speech.Language,
-			}
-			switch cfg.Speech.Provider {
-			case "groq":
-				apiKey := cfg.Speech.Groq.APIKey
-				model := cfg.Speech.Groq.Model
-				if model == "" {
-					model = "whisper-large-v3-turbo"
-				}
-				if apiKey != "" {
-					speechCfg.STT = core.NewOpenAIWhisper(apiKey, "https://api.groq.com/openai/v1", model)
-				} else {
-					slog.Warn("speech: groq provider enabled but api_key is empty")
-				}
-			case "qwen":
-				apiKey := cfg.Speech.Qwen.APIKey
-				baseURL := cfg.Speech.Qwen.BaseURL
-				model := cfg.Speech.Qwen.Model
-				if apiKey != "" {
-					speechCfg.STT = core.NewQwenASR(apiKey, baseURL, model)
-				} else {
-					slog.Warn("speech: qwen provider enabled but api_key is empty")
-				}
-			default: // "openai" or unspecified
-				apiKey := cfg.Speech.OpenAI.APIKey
-				baseURL := cfg.Speech.OpenAI.BaseURL
-				model := cfg.Speech.OpenAI.Model
-				if apiKey != "" {
-					speechCfg.STT = core.NewOpenAIWhisper(apiKey, baseURL, model)
-				} else {
-					slog.Warn("speech: openai provider enabled but api_key is empty")
-				}
-			}
-			if speechCfg.STT != nil {
-				engine.SetSpeechConfig(speechCfg)
-				slog.Info("speech: enabled", "provider", cfg.Speech.Provider)
-			}
-		}
-
-		// Wire text-to-speech if enabled
-		if cfg.TTS.Enabled {
-			ttsCfg := &core.TTSCfg{
-				Enabled:    true,
-				Voice:      cfg.TTS.Voice,
-				MaxTextLen: cfg.TTS.MaxTextLen,
-			}
-			initMode := cfg.TTS.TTSMode
-			switch initMode {
-			case "always", "voice_only":
-			case "":
-				initMode = "voice_only"
-			default:
-				slog.Warn("tts: invalid tts_mode in config, falling back to voice_only", "tts_mode", initMode)
-				initMode = "voice_only"
-			}
-			ttsCfg.SetTTSMode(initMode)
-			switch cfg.TTS.Provider {
-			case "qwen":
-				apiKey := cfg.TTS.Qwen.APIKey
-				baseURL := cfg.TTS.Qwen.BaseURL
-				model := cfg.TTS.Qwen.Model
-				if apiKey != "" {
-					ttsCfg.TTS = core.NewQwenTTS(apiKey, baseURL, model, nil)
-					ttsCfg.Provider = "qwen"
-				} else {
-					slog.Warn("tts: qwen provider enabled but api_key is empty")
-				}
-			default: // "openai" or unspecified
-				apiKey := cfg.TTS.OpenAI.APIKey
-				baseURL := cfg.TTS.OpenAI.BaseURL
-				model := cfg.TTS.OpenAI.Model
-				if apiKey != "" {
-					ttsCfg.TTS = core.NewOpenAITTS(apiKey, baseURL, model, nil)
-					ttsCfg.Provider = "openai"
-				} else {
-					slog.Warn("tts: openai provider enabled but api_key is empty")
-				}
-			}
-			if ttsCfg.TTS != nil {
-				engine.SetTTSConfig(ttsCfg)
-				engine.SetTTSSaveFunc(func(mode string) error {
-					return config.SaveTTSMode(mode)
-				})
-				slog.Info("tts: enabled", "provider", ttsCfg.Provider, "voice", ttsCfg.Voice, "mode", initMode)
-			}
-		}
-
 		// Set up save callback for auto-detected language
 		if lang == core.LangAuto {
 			engine.SetLanguageSaveFunc(func(l core.Language) error {
@@ -414,23 +317,6 @@ func main() {
 		engines = append(engines, engine)
 	}
 
-	// Start cron scheduler
-	cronStore, err := core.NewCronStore(cfg.DataDir)
-	if err != nil {
-		slog.Warn("cron store unavailable", "error", err)
-	}
-	var cronSched *core.CronScheduler
-	if cronStore != nil {
-		cronSched = core.NewCronScheduler(cronStore)
-		if cfg.Cron.Silent != nil && *cfg.Cron.Silent {
-			cronSched.SetDefaultSilent(true)
-		}
-		for i, e := range engines {
-			cronSched.RegisterEngine(cfg.Projects[i].Name, e)
-			e.SetCronScheduler(cronSched)
-		}
-	}
-
 	var startErrors []error
 	for _, e := range engines {
 		if err := e.Start(); err != nil {
@@ -444,25 +330,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	if cronSched != nil {
-		if err := cronSched.Start(); err != nil {
-			slog.Error("cron scheduler start failed", "error", err)
-		}
-	}
-
 	// Start internal API server for CLI send
 	apiSrv, err := core.NewAPIServer(cfg.DataDir)
 	if err != nil {
 		slog.Warn("api server unavailable", "error", err)
 	} else {
-		relayMgr := core.NewRelayManager(cfg.DataDir)
-		apiSrv.SetRelayManager(relayMgr)
 		for i, e := range engines {
 			apiSrv.RegisterEngine(cfg.Projects[i].Name, e)
-			e.SetRelayManager(relayMgr)
-		}
-		if cronSched != nil {
-			apiSrv.SetCronScheduler(cronSched)
 		}
 		apiSrv.Start()
 	}
@@ -489,9 +363,6 @@ func main() {
 	}
 
 	slog.Info("shutting down...")
-	if cronSched != nil {
-		cronSched.Stop()
-	}
 	if apiSrv != nil {
 		apiSrv.Stop()
 	}
@@ -655,14 +526,6 @@ Commands:
   send               Send a message to an active session via internal API
                      (-m <text> | --stdin, -p <project>, -s <session>)
 
-  cron               Manage scheduled tasks
-    add              Create a scheduled task (-c <expr> --prompt <text>)
-    list             List scheduled tasks
-    del              Delete a scheduled task by ID
-
-  relay              Cross-project message relay
-    send             Send a message to another project and get the response
-
   provider           Manage API providers for projects
     add              Add a provider (--project, --name, --api-key, ...)
     list             List providers (--project)
@@ -679,7 +542,6 @@ Examples:
   cc-connect daemon install           Install as a system service
   cc-connect daemon logs -f           Follow daemon logs
   cc-connect send -m "hello"          Send a message to the active session
-  cc-connect cron list                List all scheduled tasks
   cc-connect update                   Update to the latest version
   cc-connect config-example           Print full config.toml example
   cc-connect config-example > c.toml  Save example config to a file

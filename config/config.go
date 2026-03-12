@@ -23,19 +23,11 @@ type Config struct {
 	BannedWords []string        `toml:"banned_words"` // messages containing any of these words are blocked
 	Log         LogConfig       `toml:"log"`
 	Language    string          `toml:"language"` // "en" or "zh", default is "en"
-	Speech      SpeechConfig    `toml:"speech"`
-	TTS         TTSConfig       `toml:"tts"`
 	Display       DisplayConfig       `toml:"display"`
 	StreamPreview StreamPreviewConfig `toml:"stream_preview"` // real-time streaming preview
 	RateLimit     RateLimitConfig     `toml:"rate_limit"`     // per-session rate limiting
 	Quiet            *bool               `toml:"quiet,omitempty"`              // global default for quiet mode; project-level overrides this
-	Cron             CronConfig          `toml:"cron"`
 	IdleTimeoutMins  *int                `toml:"idle_timeout_mins,omitempty"`  // max minutes between agent events; 0 = no timeout; default 120
-}
-
-// CronConfig controls cron job behavior.
-type CronConfig struct {
-	Silent *bool `toml:"silent"` // suppress cron start notification; default false
 }
 
 // DisplayConfig controls how intermediate messages (thinking, tool output) are shown.
@@ -59,45 +51,6 @@ type RateLimitConfig struct {
 	WindowSecs  *int `toml:"window_secs"`  // window size in seconds; default 60
 }
 
-// SpeechConfig configures speech-to-text for voice messages.
-type SpeechConfig struct {
-	Enabled  bool   `toml:"enabled"`
-	Provider string `toml:"provider"` // "openai" | "groq" | "qwen"
-	Language string `toml:"language"` // e.g. "zh", "en"; empty = auto-detect
-	OpenAI   struct {
-		APIKey  string `toml:"api_key"`
-		BaseURL string `toml:"base_url"`
-		Model   string `toml:"model"`
-	} `toml:"openai"`
-	Groq struct {
-		APIKey string `toml:"api_key"`
-		Model  string `toml:"model"`
-	} `toml:"groq"`
-	Qwen struct {
-		APIKey  string `toml:"api_key"`
-		BaseURL string `toml:"base_url"`
-		Model   string `toml:"model"`
-	} `toml:"qwen"`
-}
-
-// TTSConfig configures text-to-speech output (mirrors SpeechConfig style).
-type TTSConfig struct {
-	Enabled     bool   `toml:"enabled"`
-	Provider    string `toml:"provider"`     // "qwen" | "openai"
-	Voice       string `toml:"voice"`        // default voice name
-	TTSMode     string `toml:"tts_mode"`     // "voice_only" (default) | "always"
-	MaxTextLen  int    `toml:"max_text_len"` // max rune count before skipping TTS; 0 = no limit
-	OpenAI      struct {
-		APIKey  string `toml:"api_key"`
-		BaseURL string `toml:"base_url"`
-		Model   string `toml:"model"`
-	} `toml:"openai"`
-	Qwen struct {
-		APIKey  string `toml:"api_key"`
-		BaseURL string `toml:"base_url"`
-		Model   string `toml:"model"`
-	} `toml:"qwen"`
-}
 
 // ProjectConfig binds one agent (with a specific work_dir) to one or more platforms.
 type ProjectConfig struct {
@@ -493,25 +446,6 @@ func SaveDisplayConfig(thinkingMaxLen, toolMaxLen *int) error {
 	if toolMaxLen != nil {
 		cfg.Display.ToolMaxLen = toolMaxLen
 	}
-	return saveConfig(cfg)
-}
-
-// SaveTTSMode persists the TTS mode setting to the config file.
-func SaveTTSMode(mode string) error {
-	configMu.Lock()
-	defer configMu.Unlock()
-	if ConfigPath == "" {
-		return fmt.Errorf("config path not set")
-	}
-	data, err := os.ReadFile(ConfigPath)
-	if err != nil {
-		return fmt.Errorf("read config: %w", err)
-	}
-	cfg := &Config{}
-	if err := toml.Unmarshal(data, cfg); err != nil {
-		return fmt.Errorf("parse config: %w", err)
-	}
-	cfg.TTS.TTSMode = mode
 	return saveConfig(cfg)
 }
 
